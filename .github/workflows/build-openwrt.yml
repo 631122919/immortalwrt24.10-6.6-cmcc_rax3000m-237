@@ -1,11 +1,7 @@
 #
 # Copyright (c) 2019-2020 P3TERX <https://p3terx.com>
-#
 # This is free software, licensed under the MIT License.
-# See /LICENSE for more information.
-#
 # https://github.com/P3TERX/Actions-OpenWrt
-# Description: Build OpenWrt using GitHub Actions
 #
 
 name: Build OpenWrt
@@ -59,6 +55,7 @@ jobs:
       run: |
         df -hT $PWD
         git clone $REPO_URL -b $REPO_BRANCH openwrt
+        cd openwrt && git checkout f4d54cd2f6 && cd ..
         ln -sf /workdir/openwrt $GITHUB_WORKSPACE/openwrt
 
     - name: Load custom feeds
@@ -76,8 +73,42 @@ jobs:
 
     - name: Load custom configuration
       run: |
+        echo 'IyEvYmluL3NoCiMgQXV0by1jb25maWd1cmUgVVNCIHRldGhlcmluZyBXQU4gd2hlbiBpUGhvbmUgKGlwaGV0aCkgb3IgQW5kcm9pZCAocm5kaXNfaG9zdCkgaXMgcGx1Z2dlZCBpbi4KIyBJbnN0YWxsZWQgdG8gL2V0Yy9ob3RwbHVnLmQvbmV0Lzk5LXVzYi13YW4gb24gQ01DQyBSQVgzMDAwTS4KClsgIiRBQ1RJT04iID0gImFkZCIgXSB8fCBleGl0IDAKWyAtbiAiJElOVEVSRkFDRSIgXSB8fCBleGl0IDAKCmNhc2UgIiRJTlRFUkZBQ0UiIGluCglsb3xici0qfHBwcG9lLSp8dHVuKnxyYSp8YXBjbGkqfGxhbip8ZXRoMHxldGgxfHRhaWxzY2FsZSopIGV4aXQgMCA7Owplc2FjCgpzbGVlcCAyCmRydj0kKGJhc2VuYW1lICIkKHJlYWRsaW5rIC1mIC9zeXMvY2xhc3MvbmV0LyRJTlRFUkZBQ0UvZGV2aWNlL2RyaXZlciAyPi9kZXYvbnVsbCkiIDI+L2Rldi9udWxsKQpjYXNlICIkZHJ2IiBpbgoJaXBoZXRofHJuZGlzX2hvc3QpIDs7CgkqKSBleGl0IDAgOzsKZXNhYwoKY3VyPSQodWNpIC1xIGdldCBuZXR3b3JrLnVzYl93YW4uZGV2aWNlKQppZiBbICIkY3VyIiAhPSAiJElOVEVSRkFDRSIgXTsgdGhlbgoJdWNpIHNldCBuZXR3b3JrLnVzYl93YW4uZGV2aWNlPSIkSU5URVJGQUNFIgoJdWNpIGNvbW1pdCBuZXR3b3JrCmZpCgpsb2dnZXIgLXQgdXNiLXdhbiAiZGV0ZWN0ZWQgJGRydiBvbiAkSU5URVJGQUNFLCBicmluZ2luZyB1cCB1c2Jfd2FuIgppZnVwIHVzYl93YW4K' | base64 -d > /tmp/99-usb-wan
+        mkdir -p files/etc/hotplug.d/net
+        cp /tmp/99-usb-wan files/etc/hotplug.d/net/99-usb-wan
+        chmod 755 files/etc/hotplug.d/net/99-usb-wan
         [ -e files ] && mv files openwrt/files
         [ -e $CONFIG_FILE ] && mv $CONFIG_FILE openwrt/.config
+        cat >> openwrt/.config << 'PKGEOF'
+CONFIG_PACKAGE_kmod-usb-net=y
+CONFIG_PACKAGE_kmod-usb-net-ipheth=y
+CONFIG_PACKAGE_kmod-usb-net-rndis=y
+CONFIG_PACKAGE_kmod-usb-net-cdc-ether=y
+CONFIG_PACKAGE_kmod-mii=y
+CONFIG_PACKAGE_libimobiledevice=y
+CONFIG_PACKAGE_libimobiledevice-utils=y
+CONFIG_PACKAGE_libusbmuxd=y
+CONFIG_PACKAGE_libusbmuxd-utils=y
+CONFIG_PACKAGE_usbmuxd=y
+CONFIG_PACKAGE_usbutils=y
+CONFIG_PACKAGE_ip-full=y
+CONFIG_PACKAGE_unzip=y
+CONFIG_PACKAGE_etherwake=y
+CONFIG_PACKAGE_luci-app-wol=y
+CONFIG_PACKAGE_luci-i18n-wol-zh-cn=y
+CONFIG_PACKAGE_ddns-scripts=y
+CONFIG_PACKAGE_ddns-scripts-cloudflare=y
+CONFIG_PACKAGE_ddns-scripts-services=y
+CONFIG_PACKAGE_luci-app-ddns=y
+CONFIG_PACKAGE_luci-i18n-ddns-zh-cn=y
+CONFIG_PACKAGE_zerotier=y
+CONFIG_PACKAGE_luci-app-zerotier=y
+CONFIG_PACKAGE_luci-i18n-zerotier-zh-cn=y
+CONFIG_PACKAGE_tailscale=y
+CONFIG_PACKAGE_luci-app-tailscale-community=y
+CONFIG_PACKAGE_luci-i18n-tailscale-community-zh-cn=y
+CONFIG_PACKAGE_luci-theme-argon=y
+PKGEOF
         chmod +x $DIY_P2_SH
         cd openwrt
         $GITHUB_WORKSPACE/$DIY_P2_SH
@@ -120,7 +151,6 @@ jobs:
         name: OpenWrt_bin${{ env.DEVICE_NAME }}${{ env.FILE_DATE }}
         path: openwrt/bin
 
-    # 整理编译好的固件
     - name: Organize files
       id: organize
       if: env.UPLOAD_FIRMWARE == 'true' && !cancelled()
@@ -141,37 +171,15 @@ jobs:
         name: OpenWrt_firmware${{ env.DEVICE_NAME }}${{ env.FILE_DATE }}
         path: ${{ env.FIRMWARE }}
 
-    - name: Upload firmware to cowtransfer
-      id: cowtransfer
-      if: steps.organize.outputs.status == 'success' && env.UPLOAD_COWTRANSFER == 'true' && !cancelled()
-      run: |
-        curl -fsSL git.io/file-transfer | sh
-        ./transfer cow --block 2621440 -s -p 64 --no-progress ${FIRMWARE} 2>&1 | tee cowtransfer.log
-        echo "::warning file=cowtransfer.com::$(cat cowtransfer.log | grep https)"
-        echo "url=$(cat cowtransfer.log | grep https | cut -f3 -d" ")" >> $GITHUB_OUTPUT
-
-    - name: Upload firmware to WeTransfer
-      id: wetransfer
-      if: steps.organize.outputs.status == 'success' && env.UPLOAD_WETRANSFER == 'true' && !cancelled()
-      run: |
-        curl -fsSL git.io/file-transfer | sh
-        ./transfer wet -s -p 16 --no-progress ${FIRMWARE} 2>&1 | tee wetransfer.log
-        echo "::warning file=wetransfer.com::$(cat wetransfer.log | grep https)"
-        echo "url=$(cat wetransfer.log | grep https | cut -f3 -d" ")" >> $GITHUB_OUTPUT
-
     - name: Generate release tag
       id: tag
       if: env.UPLOAD_RELEASE == 'true' && !cancelled()
       run: |
         echo "release_tag=$(date +"%Y.%m.%d-%H%M-immortalwrt24.10-6.6-cmcc_rax3000m-237")" >> $GITHUB_OUTPUT
         touch release.txt
-        echo "cmcc_rax3000m-237大功率固件" >> release.txt
+        echo "cmcc_rax3000m r33292 f4d54cd2f6 定制固件" >> release.txt
         echo "后台：192.168.6.1" >> release.txt
-        echo "账号：root" >> release.txt
-        echo "密码：无" >> release.txt
-        echo "默认主题：Bootstrap" >> release.txt
-        echo "集成插件：aria2 openlist2 diskman lucky ksmb hd-idle autoreboot mtwifi-cfg " >> release.txt
-        echo "编译源码：https://github.com/padavanonly/immortalwrt-mt798x-6.6" >> release.txt
+        echo "编译源码：https://github.com/padavanonly/immortalwrt-mt798x-6.6 @ f4d54cd2f6" >> release.txt
         echo "status=success" >> $GITHUB_OUTPUT
 
     - name: Upload firmware to release
