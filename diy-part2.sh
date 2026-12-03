@@ -47,4 +47,15 @@ cat >> .config <<'CUT'
 # CONFIG_PACKAGE_kmod-ipt-fullconenat is not set
 CUT
 
+# ---- 去掉 Tailscale 与 ZeroTier（实测从未启用，合计约 24MB）----
+# 本段在 workflow 注入的 28 行插件清单之后执行，故可覆盖其中的 =y
+cat >> .config <<'CUT2'
+# CONFIG_PACKAGE_tailscale is not set
+# CONFIG_PACKAGE_luci-app-tailscale-community is not set
+# CONFIG_PACKAGE_luci-i18n-tailscale-community-zh-cn is not set
+# CONFIG_PACKAGE_zerotier is not set
+# CONFIG_PACKAGE_luci-app-zerotier is not set
+# CONFIG_PACKAGE_luci-i18n-zerotier-zh-cn is not set
+CUT2
+
 # golang 只服务于 openlist2/lucky，砍掉后无需再换 golang 源
